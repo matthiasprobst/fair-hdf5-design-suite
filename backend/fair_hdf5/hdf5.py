@@ -167,7 +167,10 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
             for node in design["nodes"]
             if node_template(node)["kind"]
         }
-        with h5tbx.File(filename, "r+") as h5:
+        # FastAPI workers receive independent contextvars contexts. Import-time
+        # toolbox activation only initializes the context of the first request.
+        # Select our convention explicitly for every export and restore the caller's.
+        with h5tbx.use("h5py"), h5tbx.File(filename, "r+") as h5:
             subject_objects = {}
             for subject in sorted({str(subject) for subject in graph.subjects()}, key=str):
                 path = by_subject.get(subject)

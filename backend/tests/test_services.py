@@ -5,6 +5,7 @@ import json
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import Context
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,6 +22,11 @@ from support import CatalogTestCase
 
 
 class ServiceTests(CatalogTestCase):
+    def test_exports_work_in_independent_request_contexts(self):
+        for _ in range(3):
+            content = Context().run(self.service.template, demo())
+            self.assertTrue(self.service.validate(demo(), content)["conforms"])
+
     def setUp(self):
         super().setUp()
         self.settings = Settings(_env_file=None)
