@@ -17,7 +17,7 @@ from fair_hdf5.vocabulary import DCAT, H5, META, PROV
 from fastapi.testclient import TestClient
 from rdflib import RDF, Graph, Literal, URIRef
 from rdflib.compare import isomorphic
-from rdflib.namespace import DCTERMS, XSD
+from rdflib.namespace import DCTERMS, RDFS, XSD
 from support import CatalogTestCase, authenticated_client
 
 
@@ -189,6 +189,59 @@ class ProvenanceTests(CatalogTestCase):
                 "metadata_ttl", data=self.service.rdf(self.design), dtype=h5py.string_dtype("utf-8")
             )
         self.assertTrue(self.service.validate(self.design, legacy.getvalue())["conforms"])
+
+    def test_standalone_research_project_survives_toolbox_round_trip(self):
+        project = next(n for n in self.design["nodes"] if n["type"] == "research_project")
+        self.assertFalse(
+            any(project["id"] in (e["source"], e["target"]) for e in self.design["edges"])
+        )
+        subject = node_iri(project["id"])
+        m4i = "http://w3id.org/nfdi4ing/metadata4ing#"
+        expected = {
+            (subject, RDF.type, URIRef("https://schema.org/ResearchProject")),
+            (
+                subject,
+                RDFS.label,
+                Literal(project["config"]["project_name"], datatype=XSD.string),
+            ),
+            (
+                subject,
+                URIRef(m4i + "projectReferenceID"),
+                Literal("CSV-DEMO-001", datatype=XSD.string),
+            ),
+            (subject, URIRef(m4i + "startOfProject"), Literal("2026-01-01", datatype=XSD.date)),
+            (subject, URIRef(m4i + "endOfProject"), Literal("2026-12-31", datatype=XSD.date)),
+        }
+        isolated = {**self.design, "nodes": [deepcopy(project)], "edges": []}
+        for design, files in (
+            (self.design, None),
+            (self.design, {"csv_measurements": io.BytesIO(example_csv())}),
+            (isolated, None),
+        ):
+            with self.subTest(project_only=design is isolated, populated=files is not None):
+                normalized = self.service.normalize(design)
+                content = (
+                    self.service.template(design)
+                    if files is None
+                    else self.service.data_file(design, files)
+                )
+                with h5py.File(io.BytesIO(content), "r") as handle:
+                    group = handle[project["config"]["path"]]
+                    self.assertIsInstance(group, h5py.Group)
+                    self.assertEqual(group.attrs["project_reference_id"], "CSV-DEMO-001")
+                    self.assertEqual(group.attrs["RDF_ID"], str(subject))
+                    self.assertIn("RDF_PREDICATE", group.attrs)
+                    self.assertIn("RDF_OBJECT", group.attrs)
+                graph = self._toolbox_graph(content)
+                for triple in expected:
+                    self.assertIn(triple, graph)
+                self.assertTrue(isomorphic(self._expected_hdf5_graph(content, normalized), graph))
+                report = self.service.validate(design, content)
+                self.assertTrue(report["conforms"], report["issues"])
+
+        invalid = deepcopy(isolated)
+        invalid["nodes"][0]["config"]["project_reference_id"] = ""
+        self.assertFalse(self.service.validate_template(invalid)["conforms"])
 
     def test_metadata_endpoint_and_escaped_custom_relations(self):
         self.design["edges"].append(

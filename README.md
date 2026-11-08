@@ -27,6 +27,22 @@ To try the CSV example, open **Example: CSV to HDF5** in the gallery, select **E
 
 The current CSV example also contains a DAQ connected to the CSV data node with **generated**. Previously saved copies keep their contents; you can add a DAQ and connect its round output to the CSV's round input yourself.
 
+It also includes a standalone **m4i Research Project** with explicitly fictional
+project details. No connecting edge is required: both HDF5 exports include the
+group `/experiment/metadata/research_project`, its metadata attributes, and its
+RDF annotations. The bundled profile requires a project name and reference ID;
+participants and project dates are optional. Standing alone does not assert a
+relationship to the measurements. Add an explicit relationship if that is part
+of your intended model. Existing personal copies are not changed.
+
+The project uses the profile's `https://schema.org/ResearchProject` class and
+m4i predicates. Toolbox `RDF_ID`, `RDF_PREDICATE`, and `RDF_OBJECT` annotations
+on `rdf_statement_*` attributes preserve the exported graph, including dates
+as `xsd:date` and project identifiers as strings. Read the contextual graph
+with `h5rdmtoolbox.serialize(filename, format="ttl", structural=False,
+contextual=True)`. The annotations are an export-time snapshot, so external
+metadata edits must also update them.
+
 1. Open an unlocked project and add **CSV Source** from **Data nodes**. Editing starts automatically when you have edit permission.
 2. Set the delimiter, decimal separator, and header option, then select a UTF-8 CSV file. The inspector shows column types and previews the first 50 rows.
 3. Select columns and choose **Create datasets from selected columns**. Alternatively, connect the source's square output to an existing Dataset node's square input, then select its column in the inspector. Round ports continue to describe experimental relationships.
