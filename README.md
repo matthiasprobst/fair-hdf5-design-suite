@@ -70,6 +70,15 @@ without those snapshots remain supported; arbitrary third-party RDF conventions
 are not checked for consistency. Each export explicitly initializes its
 toolbox convention, including repeated exports in separate API requests.
 
+**Validate template** checks a newly generated template for the current design.
+To check acquired or populated data, choose **Validate existing .h5** and select
+that file. Reports identify the target and uploaded filename, record a UTC
+timestamp and SHA-256 fingerprints of the checked file and normalized design,
+and list scientific checks that were not performed. Design fingerprints omit
+canvas coordinates; they include pinned template snapshots. Download the report
+as JSON to keep this evidence alongside the file. A template report applies to
+the template generated during that validation request, not a later download.
+
 The files in `examples/` are examples. In particular, `simulate_processing.py` and `synthetic_measured_data.h5` use synthetic data and are not experimental measurements.
 
 ## Run with Docker (recommended)

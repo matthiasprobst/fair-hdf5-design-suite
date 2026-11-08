@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Preview, ValidationResult } from '../types';
+import { jsonFile } from '../lib/downloads';
 export type Dialog =
   'structure' | 'shacl' | 'validation' | 'about' | 'templates' | 'profile' | null;
 type Props = {
@@ -163,6 +164,34 @@ export default function Modal({
                         {validation.shacl_engine}
                       </p>
                     </div>
+                  </div>
+                  <div className="dialog-note">
+                    <p>
+                      Checked:{' '}
+                      {validation.target === 'uploaded_file'
+                        ? `Uploaded file — ${validation.filename || 'HDF5 file'}`
+                        : 'Generated template'}
+                    </p>
+                    {validation.validated_at && <p>Validated at: {validation.validated_at}</p>}
+                    {validation.file_sha256 && (
+                      <p style={{ overflowWrap: 'anywhere' }}>
+                        File SHA-256: {validation.file_sha256}
+                      </p>
+                    )}
+                    {validation.design_sha256 && (
+                      <p style={{ overflowWrap: 'anywhere' }}>
+                        Design SHA-256: {validation.design_sha256}
+                      </p>
+                    )}
+                    {validation.not_checked?.length ? (
+                      <p>Not checked: {validation.not_checked.join('; ')}.</p>
+                    ) : null}
+                    <button
+                      className="dialog-copy"
+                      onClick={() => jsonFile(validation, 'validation-report.json')}
+                    >
+                      Download report JSON
+                    </button>
                   </div>
                   <div className="report-subtitle">Detailed findings</div>
                   {validation.issues.length ? (

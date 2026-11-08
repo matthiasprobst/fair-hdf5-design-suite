@@ -34,7 +34,7 @@ with sync_playwright() as p:
     page.get_by_text("calibration certificate", exact=False).first.wait_for()
 
     # A new mandatory attribute without a value must cause a validation issue.
-    page.get_by_role("button", name="Validate", exact=True).last.click()
+    page.get_by_role("button", name="Validate template", exact=True).last.click()
     page.get_by_text("Validation report", exact=True).wait_for()
     page.get_by_text("Conformance issues found").wait_for()
     page.get_by_role("button", name="Close", exact=True).last.click()

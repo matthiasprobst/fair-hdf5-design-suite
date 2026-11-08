@@ -116,6 +116,12 @@ export interface ValidationIssue {
   layer: string;
 }
 export interface ValidationResult {
+  target?: 'generated_template' | 'uploaded_file';
+  filename?: string | null;
+  validated_at?: string;
+  file_sha256?: string;
+  design_sha256?: string;
+  not_checked?: string[];
   conforms: boolean;
   checks: number;
   issue_count: number;

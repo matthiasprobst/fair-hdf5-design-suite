@@ -195,7 +195,7 @@ def validate_file(service: Service, design_json: str = Form(...), file: UploadFi
             blueprint = json.loads(design_json)
         except (ValueError, RecursionError) as exc:
             raise DesignError("Invalid design JSON.") from exc
-        return service.validate_upload(blueprint, file.file)
+        return {**service.validate_upload(blueprint, file.file), "filename": file.filename}
     finally:
         file.file.close()
 

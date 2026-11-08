@@ -1,6 +1,9 @@
 """Use cases shared by HTTP endpoints and the compatibility facade."""
 
+import json
 from copy import deepcopy
+from datetime import datetime, timezone
+from hashlib import sha256
 from typing import Any, BinaryIO
 from uuid import uuid4
 
@@ -159,7 +162,7 @@ class DesignService:
     def validate_template(self, value: Any) -> dict[str, Any]:
         blueprint = self._parse(value)
         content = hdf5_template(blueprint.data, blueprint.dataset_shapes)
-        return self._validate(blueprint, content)
+        return self._validate(blueprint, content, target="generated_template")
 
     def validate(self, value: Any, content: bytes) -> dict[str, Any]:
         blueprint = self._parse(value)
@@ -178,7 +181,9 @@ class DesignService:
                 f"Validation upload limit is {self.settings.max_upload_bytes} bytes."
             )
 
-    def _validate(self, blueprint: ValidatedBlueprint, content: bytes) -> dict[str, Any]:
+    def _validate(
+        self, blueprint: ValidatedBlueprint, content: bytes, target: str = "uploaded_file"
+    ) -> dict[str, Any]:
         with open_uploaded_hdf5(content, self.settings.temp_dir) as handle:
             issues, checks = structural_checks(blueprint.data, handle, blueprint.dataset_shapes)
             rdf = rdf_from_hdf5(blueprint.data, handle)
@@ -189,7 +194,21 @@ class DesignService:
         issues = [{**issue, "layer": "HDF5"} for issue in issues]
         issues.extend({**issue, "layer": "SHACL/RDF"} for issue in shacl_issues)
         issues.extend({**issue, "layer": "RDF consistency"} for issue in annotation_issues)
+        contract = deepcopy(blueprint.data)
+        for node in contract["nodes"]:
+            node.pop("x", None)
+            node.pop("y", None)
+        canonical = json.dumps(contract, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
         return {
+            "target": target,
+            "validated_at": datetime.now(timezone.utc).isoformat(),
+            "file_sha256": sha256(content).hexdigest(),
+            "design_sha256": sha256(canonical.encode("utf-8")).hexdigest(),
+            "not_checked": [
+                "Measurement values and physical correctness",
+                "Agreement with original acquisition files",
+                "Calibration validity and measurement uncertainty",
+            ],
             "conforms": not issues,
             "checks": checks,
             "issue_count": len(issues),

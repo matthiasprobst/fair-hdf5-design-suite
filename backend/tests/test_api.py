@@ -114,7 +114,11 @@ class APIConfigurationTests(CatalogTestCase):
             files={"file": ("test.h5", exported)},
         )
         self.assertEqual(template.status_code, 200)
-        self.assertEqual(uploaded.json(), template.json())
+        self.assertEqual(uploaded.json()["target"], "uploaded_file")
+        self.assertEqual(uploaded.json()["filename"], "test.h5")
+        self.assertEqual(template.json()["target"], "generated_template")
+        for key in ("conforms", "issue_count", "issues", "design_sha256"):
+            self.assertEqual(uploaded.json()[key], template.json()[key])
         for invalid in [None, [], {"nodes": [], "name": 42}, {"nodes": [{"id": "a", "type": []}]}]:
             with self.subTest(invalid=invalid):
                 # Explicit JSON text distinguishes null from an absent body in httpx.

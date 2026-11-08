@@ -9,6 +9,7 @@ Screenshots deliberately live outside the source tree. No store/test hooks are u
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -443,7 +444,7 @@ class EditorBrowserTests(unittest.TestCase):
             self.assertTrue(isomorphic(graph, stored))
         self.page.locator(".csv-table-wrap").scroll_into_view_if_needed()
         self.page.screenshot(path=str(OUT / "daq-csv-provenance.png"), full_page=True)
-        self.page.get_by_role("button", name="Validate", exact=True).click()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
         expect(self.page.get_by_text("All modeled checks passed", exact=True)).to_be_visible()
 
     def test_csv_sources_populate_hdf5_and_require_reselection(self):
@@ -546,7 +547,7 @@ class EditorBrowserTests(unittest.TestCase):
     def test_validation_survives_layout_but_not_metadata(self):
         self.load()
         self.graph_visible(3)
-        self.page.get_by_role("button", name="Validate", exact=True).click()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
         expect(self.page.get_by_text("All modeled checks passed", exact=True)).to_be_visible()
         self.page.get_by_role("button", name="Close", exact=True).last.click()
         self.drag_node("sensor", 20, 10)
@@ -557,6 +558,33 @@ class EditorBrowserTests(unittest.TestCase):
         ).locator("input").fill("Changed semantics")
         expect(self.page.locator(".artifact-validation .artifact-status")).to_contain_text("Stale")
         expect(self.page.get_by_role("button", name="View report")).to_be_disabled()
+
+    def test_validation_report_identifies_uploaded_file_and_downloads_evidence(self):
+        self.load()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
+        dialog = self.page.get_by_role("dialog", name="Validation report", exact=True)
+        expect(dialog).to_contain_text("Checked: Generated template")
+        expect(dialog).to_contain_text("Not checked: Measurement values")
+        with self.page.expect_download() as transfer:
+            dialog.get_by_role("button", name="Download report JSON", exact=True).click()
+        report = json.loads(Path(transfer.value.path()).read_text())
+        self.assertEqual(report["target"], "generated_template")
+        self.assertEqual(len(report["file_sha256"]), 64)
+        dialog.get_by_role("button", name="Close", exact=True).last.click()
+        with self.page.expect_download() as transfer:
+            self.page.get_by_role("button", name="Download template .h5", exact=True).click()
+        content = Path(transfer.value.path()).read_bytes()
+        self.page.get_by_role("button", name="Validate existing .h5", exact=True).click()
+        self.page.locator('input[type=file][accept*=".h5"]').set_input_files(
+            {
+                "name": "actual-run.h5",
+                "mimeType": "application/x-hdf5",
+                "buffer": content,
+            }
+        )
+        expect(dialog).to_contain_text("Uploaded file — actual-run.h5")
+        expect(dialog).to_contain_text(hashlib.sha256(content).hexdigest())
+        self.page.screenshot(path=str(OUT / "file-validation-report.png"), full_page=True)
 
     def test_import_reset_malformed_input_and_large_graph(self):
         self.load()
@@ -924,7 +952,7 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.page.locator(".palette-foot").scroll_into_view_if_needed()
         self.page.get_by_role("button", name="Close block library", exact=True).click()
-        report = self.page.get_by_role("button", name="Run validation", exact=True)
+        report = self.page.get_by_role("button", name="Validate template", exact=True)
         report.scroll_into_view_if_needed()
         self.assertGreater(self.page.locator(".artifacts-grid").evaluate("(e)=>e.scrollTop"), 0)
         self.assert_layout_bounds()
