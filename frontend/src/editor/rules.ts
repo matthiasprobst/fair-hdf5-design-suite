@@ -1,5 +1,41 @@
-import type { Blueprint, Catalog } from '../types';
+import type { Blueprint, Catalog, CatalogItem, Config } from '../types';
 import { CSV_SOURCE } from './dataNodes';
+
+const legacyEquipment = new Set([
+  'fan',
+  'pressure_sensor',
+  'temperature_sensor',
+  'torque_sensor',
+  'flow_sensor',
+  'vibration_sensor',
+  'custom_sensor',
+  'controller',
+  'power_supply',
+  'daq',
+  'metadata',
+  'data_processor',
+]);
+
+/** New instances must not present bundled demonstration values as observations. */
+export function initialNodeConfig(type: string, template: CatalogItem): Config {
+  const config = structuredClone(template.defaults);
+  if (legacyEquipment.has(type) && template.revision === 1 && !template.project_local) {
+    for (const key of [
+      'manufacturer',
+      'serial_number',
+      'calibration_date',
+      'model',
+      'operator',
+      'experiment_date',
+      'system',
+      'sampling_rate_hz',
+      'software',
+    ]) {
+      if (key in config) config[key] = '';
+    }
+  }
+  return config;
+}
 export function makeId(type: string, existing: Set<string>): string {
   let id: string;
   do {

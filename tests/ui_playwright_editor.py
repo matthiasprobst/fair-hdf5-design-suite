@@ -586,6 +586,20 @@ class EditorBrowserTests(unittest.TestCase):
         expect(dialog).to_contain_text(hashlib.sha256(content).hexdigest())
         self.page.screenshot(path=str(OUT / "file-validation-report.png"), full_page=True)
 
+    def test_new_sensor_requires_actual_metadata(self):
+        self.load({"name": "Actual instruments", "version": "0.1", "nodes": [], "edges": []})
+        self.page.locator(".palette-item").filter(has_text="Pressure sensor").hover()
+        self.page.get_by_role("button", name="Add Pressure sensor", exact=True).click()
+        self.graph_visible(1)
+        self.wait_saved()
+        node = self.stored()["nodes"][0]
+        for key in ("manufacturer", "serial_number", "calibration_date"):
+            self.assertEqual(node["config"][key], "")
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
+        expect(self.page.get_by_text("Conformance issues found", exact=True)).to_be_visible()
+        self.page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).last.click()
+        self.page.screenshot(path=str(OUT / "blank-instrument-metadata.png"), full_page=True)
+
     def test_import_reset_malformed_input_and_large_graph(self):
         self.load()
         self.graph_visible(3)
@@ -929,7 +943,9 @@ class EditorBrowserTests(unittest.TestCase):
             self.page.get_by_role("button", name="Import blueprint JSON", exact=True)
         ).to_be_visible()
         expect(
-            self.page.get_by_role("button", name="Validate existing .h5", exact=True)
+            self.page.locator("#project-actions").get_by_role(
+                "button", name="Validate existing .h5", exact=True
+            )
         ).to_be_visible()
         with self.page.expect_download() as transfer:
             self.page.get_by_role("button", name="Export blueprint JSON", exact=True).click()
@@ -952,7 +968,9 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.page.locator(".palette-foot").scroll_into_view_if_needed()
         self.page.get_by_role("button", name="Close block library", exact=True).click()
-        report = self.page.get_by_role("button", name="Validate template", exact=True)
+        report = self.page.locator(".artifact-validation").get_by_role(
+            "button", name="Validate template", exact=True
+        )
         report.scroll_into_view_if_needed()
         self.assertGreater(self.page.locator(".artifacts-grid").evaluate("(e)=>e.scrollTop"), 0)
         self.assert_layout_bounds()

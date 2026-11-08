@@ -165,7 +165,7 @@ export default function Modal({
                       </p>
                     </div>
                   </div>
-                  <div className="dialog-note">
+                  <div className="dialog-note" style={{ display: 'block' }}>
                     <p>
                       Checked:{' '}
                       {validation.target === 'uploaded_file'

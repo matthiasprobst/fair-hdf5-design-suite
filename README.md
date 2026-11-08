@@ -79,6 +79,12 @@ canvas coordinates; they include pinned template snapshots. Download the report
 as JSON to keep this evidence alongside the file. A template report applies to
 the template generated during that validation request, not a later download.
 
+New blocks added from the original built-in equipment and experiment-metadata
+templates start with blank instrument identity, calibration date, acquisition
+settings, operator, and experiment date fields. Enter the actual values before
+validation. Saved blueprints, example projects, and project-specific templates
+keep their configured values; published catalog revisions are not rewritten.
+
 The files in `examples/` are examples. In particular, `simulate_processing.py` and `synthetic_measured_data.h5` use synthetic data and are not experimental measurements.
 
 ## Run with Docker (recommended)
