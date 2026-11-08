@@ -209,29 +209,24 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 resource.rdf.predicate[key] = str(predicate)
                 if isinstance(value, URIRef):
                     resource.rdf.object[key] = str(value)
-                elif (
-                    isinstance(value, Literal)
-                    and (
-                        value.datatype
-                        or value.language
-                        or str(value).startswith(("http://", "https://"))
-                    )
-                    and not (
-                        value.datatype
-                        and value.datatype.endswith(
-                            (
-                                "#integer",
-                                "#int",
-                                "#long",
-                                "#short",
-                                "#byte",
-                                "#boolean",
-                                "#float",
-                                "#double",
-                            )
+                elif isinstance(value, Literal) and not (
+                    value.datatype
+                    and value.datatype.endswith(
+                        (
+                            "#integer",
+                            "#int",
+                            "#long",
+                            "#short",
+                            "#byte",
+                            "#boolean",
+                            "#float",
+                            "#double",
                         )
                     )
                 ):
+                    # Preserve even untyped literals: the toolbox otherwise
+                    # heuristically interprets text such as a dimension "3"
+                    # as a date in the current month.
                     typed_objects.setdefault(str(subject), {})[key] = {
                         "$type": "rdflib.term.Literal",
                         "lexical_or_value": str(value),

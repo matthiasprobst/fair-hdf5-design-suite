@@ -77,14 +77,12 @@ def build_shapes(design: dict[str, Any]) -> Graph:
         ):
             _shape_property(graph, shape, predicate, required=True, has_value=value)
         if info["kind"] == "dataset":
-            for key, pred in (("dtype", H5.dtype), ("shape", H5.shape)):
-                _shape_property(
-                    graph,
-                    shape,
-                    pred,
-                    required=True,
-                    has_value=str(cfg.get(key, "float64" if key == "dtype" else "0")),
-                )
+            # Shape constraints (including variable dimensions) are checked
+            # against the actual dataset by structural_checks, not by literal
+            # equality with the design's dimension specification.
+            _shape_property(
+                graph, shape, H5.dtype, required=True, has_value=str(cfg.get("dtype", "float64"))
+            )
         for field in _profile_required(node):
             if any(f["key"] == field for f in info.get("fields", [])):
                 continue
@@ -147,7 +145,7 @@ def rdf_from_hdf5(design: dict[str, Any], f: h5py.File) -> Graph:
                 (
                     subject,
                     H5.shape,
-                    Literal(str(obj.attrs.get("designed_shape", ",".join(map(str, obj.shape))))),
+                    Literal(",".join(map(str, obj.shape))),
                 )
             )
         for field in node_template(node).get("fields", []):
@@ -204,3 +202,54 @@ def _rdf_value(raw, field):
         if field["datatype"] == "IRI"
         else Literal(value, datatype=URIRef(field["datatype"]), normalize=False)
     )
+
+
+def annotation_checks(design, handle, projected):
+    """Reject contradictory RDF snapshots written by this application's exporter.
+
+    Unannotated acquisition files remain supported. Compare only predicates
+    mapped to scientific metadata, leaving structural constraints to h5py.
+    """
+    nodes = [
+        n
+        for n in design["nodes"]
+        if node_template(n)["kind"]
+        and n["config"]["path"] in handle
+        and "RDF_PREDICATE" in handle[n["config"]["path"]].attrs
+        and any(k.startswith("rdf_statement_") for k in handle[n["config"]["path"]].attrs)
+    ]
+    if not nodes:
+        return []
+    from .hdf5 import _configure_toolbox_directories
+
+    _configure_toolbox_directories()
+    import h5rdmtoolbox as h5tbx
+
+    try:
+        with h5tbx.use("h5py"):
+            stored = h5tbx.get_ld(handle.filename, structural=False, contextual=True)
+    except (ValueError, TypeError, KeyError) as exc:
+        return [
+            {
+                "path": "/",
+                "rule": "RDF annotations",
+                "message": f"Cannot read RDF annotations: {exc}",
+            }
+        ]
+    issues = []
+    for node in nodes:
+        subject = URIRef(NODE_BASE + node["id"])
+        predicates = {URIRef(f["predicate"]) for f in node_template(node).get("fields", [])}
+        predicates.update(_meta_key(k) for k in _profile_required(node) + ["unit", "quantity"])
+        for predicate in sorted(predicates, key=str):
+            actual = set(projected.objects(subject, predicate))
+            annotated = set(stored.objects(subject, predicate))
+            if actual != annotated:
+                issues.append(
+                    {
+                        "path": node["config"]["path"],
+                        "rule": str(predicate),
+                        "message": "Stored RDF annotations disagree with current HDF5 metadata. Regenerate the annotations before reusing this file.",
+                    }
+                )
+    return issues

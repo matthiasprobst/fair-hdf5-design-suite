@@ -22,7 +22,7 @@ from .profile_schema import analyze_profile, parse_profile, profile_from_fields
 from .profiles import node_template
 from .provenance import design_metadata
 from .repositories import CatalogRepository
-from .semantic import build_shapes, rdf_from_hdf5
+from .semantic import annotation_checks, build_shapes, rdf_from_hdf5
 from .settings import Settings
 from .templates import validate_snapshot
 
@@ -182,11 +182,13 @@ class DesignService:
         with open_uploaded_hdf5(content, self.settings.temp_dir) as handle:
             issues, checks = structural_checks(blueprint.data, handle, blueprint.dataset_shapes)
             rdf = rdf_from_hdf5(blueprint.data, handle)
+            annotation_issues = annotation_checks(blueprint.data, handle, rdf)
         shapes = build_shapes(blueprint.data)
         shacl_issues = self.engine.validate(shapes, rdf)
         checks += len(list(shapes.subjects(RDF.type, SH.NodeShape)))
         issues = [{**issue, "layer": "HDF5"} for issue in issues]
         issues.extend({**issue, "layer": "SHACL/RDF"} for issue in shacl_issues)
+        issues.extend({**issue, "layer": "RDF consistency"} for issue in annotation_issues)
         return {
             "conforms": not issues,
             "checks": checks,

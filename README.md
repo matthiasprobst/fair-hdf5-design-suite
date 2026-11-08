@@ -57,6 +57,19 @@ This is a research prototype with project access controls for a single team inst
 
 Validation checks the HDF5 structure, datatypes, shapes, and configured metadata, and checks an RDF representation against generated SHACL constraints. Passing validation does not establish that measurements are scientifically correct or that a dataset is fully FAIR.
 
+Dataset dimensions are read from the actual HDF5 dataset. A leading `0` in the
+design means a variable dimension; validation does not require a private
+`designed_shape` attribute. Generated RDF describes actual dimensions, while
+the HDF5 validator applies the dimension constraints.
+
+Generated contextual RDF is a snapshot of the metadata at export time. If you
+subsequently edit HDF5 metadata externally, regenerate its RDF annotations as
+well. Validation reports **RDF consistency** issues when this application's
+exported metadata snapshots disagree with the current HDF5 attributes. Files
+without those snapshots remain supported; arbitrary third-party RDF conventions
+are not checked for consistency. Each export explicitly initializes its
+toolbox convention, including repeated exports in separate API requests.
+
 The files in `examples/` are examples. In particular, `simulate_processing.py` and `synthetic_measured_data.h5` use synthetic data and are not experimental measurements.
 
 ## Run with Docker (recommended)

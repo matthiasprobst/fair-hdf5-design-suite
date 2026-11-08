@@ -31,6 +31,20 @@ class ProvenanceTests(CatalogTestCase):
     def graph(self, design=None):
         return Graph().parse(data=self.service.rdf(design or self.design), format="turtle")
 
+    def test_variable_shapes_use_actual_dimensions_without_private_attributes(self):
+        design = self.service.normalize(self.design)
+        content = self.service.data_file(design, {"csv_measurements": io.BytesIO(example_csv())})
+        buffer = io.BytesIO(content)
+        with h5py.File(buffer, "r+") as handle:
+            for path in ("/data/time", "/data/pressure", "/data/sample"):
+                del handle[path].attrs["designed_shape"]
+            graph = rdf_from_hdf5(design, handle)
+            self.assertIn((node_iri("pressure"), H5.shape, Literal("3")), graph)
+        self.assertTrue(self.service.validate(design, buffer.getvalue())["conforms"])
+        fixed = deepcopy(design)
+        next(n for n in fixed["nodes"] if n["id"] == "pressure")["config"]["shape"] = "2"
+        self.assertFalse(self.service.validate(fixed, buffer.getvalue())["conforms"])
+
     def test_csv_data_node_has_a_dataset_and_csv_distribution(self):
         graph = self.graph()
         data = node_iri("csv_measurements")
@@ -45,6 +59,26 @@ class ProvenanceTests(CatalogTestCase):
             list(graph.objects(distribution, DCAT.downloadURL)),
             "A local filename is not a download URL",
         )
+
+    def test_validation_rejects_stale_rdf_metadata(self):
+        content = io.BytesIO(self.service.template(self.design))
+        with h5py.File(content, "r+") as handle:
+            handle["/experiment/acquisition/daq_01"].attrs["system"] = "Actual logger"
+        report = self.service.validate(self.design, content.getvalue())
+        self.assertFalse(report["conforms"])
+        self.assertTrue(any(i["layer"] == "RDF consistency" for i in report["issues"]))
+
+    def test_unannotated_files_remain_validatable(self):
+        content = io.BytesIO(self.service.template(self.design))
+        with h5py.File(content, "r+") as handle:
+
+            def remove_annotations(_, obj):
+                for key in list(obj.attrs):
+                    if key.startswith("RDF_") or key.startswith("rdf_statement_"):
+                        del obj.attrs[key]
+
+            handle.visititems(remove_annotations)
+        self.assertTrue(self.service.validate(self.design, content.getvalue())["conforms"])
 
     def test_daq_is_equipment_used_by_an_acquisition_activity(self):
         graph = self.graph()
