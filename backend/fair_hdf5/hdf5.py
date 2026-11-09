@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 from contextlib import contextmanager
 from hashlib import sha256
@@ -12,6 +13,7 @@ from uuid import uuid4
 import h5py
 import numpy as np
 from rdflib import Literal, URIRef
+from rdflib.namespace import split_uri
 
 from .errors import DesignError
 from .profiles import node_template
@@ -147,6 +149,26 @@ def hdf5_template(
     return _annotate_rdf(content, design)
 
 
+def _rdf_statement_key(graph, predicate, attributes):
+    """Name snapshot attributes after their predicate, without overwriting data."""
+    try:
+        prefix, _, local = graph.compute_qname(predicate, generate=False)
+        label = f"{prefix}_{local}" if prefix else local
+    except (KeyError, ValueError):
+        try:
+            namespace, local = split_uri(predicate)
+            label = f"{local}_{sha256(namespace.encode()).hexdigest()[:8]}"
+        except ValueError:
+            label = sha256(str(predicate).encode()).hexdigest()
+    base = "rdf_statement_" + re.sub(r"[^A-Za-z0-9_]+", "_", label)
+    key = base
+    index = 2
+    while key in attributes:
+        key = f"{base}_{index}"
+        index += 1
+    return key
+
+
 def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
     """Write the design and HDF5 metadata RDF using h5rdmtoolbox annotations."""
     # The toolbox serializer needs a filename, while the API contract remains bytes-in/bytes-out.
@@ -158,6 +180,7 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
             from .semantic import rdf_from_hdf5
 
             graph += rdf_from_hdf5(design, source)
+            graph.bind("m4i", "http://w3id.org/nfdi4ing/metadata4ing#")
 
         _configure_toolbox_directories()
         import h5rdmtoolbox as h5tbx
@@ -183,11 +206,11 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 subject_objects[subject] = resource
 
             typed_objects = {}
-            for index, (subject, predicate, value) in enumerate(
-                sorted(graph, key=lambda triple: tuple(map(str, triple)))
+            for subject, predicate, value in sorted(
+                graph, key=lambda triple: tuple(term.n3() for term in triple)
             ):
                 resource = subject_objects[str(subject)]
-                key = f"rdf_statement_{index:06d}"
+                key = _rdf_statement_key(graph, predicate, resource.attrs)
                 resource.attrs[key] = (
                     value.toPython()
                     if isinstance(value, Literal)

@@ -8,6 +8,7 @@ import h5py
 from fair_hdf5.application import create_app
 from fair_hdf5.errors import DesignError
 from fair_hdf5.example_projects import csv_example, example_csv
+from fair_hdf5.hdf5 import _rdf_statement_key
 from fair_hdf5.project_blueprint import editable_blueprint
 from fair_hdf5.provenance import CSV_MEDIA_TYPE, node_iri
 from fair_hdf5.semantic import rdf_from_hdf5
@@ -30,6 +31,21 @@ class ProvenanceTests(CatalogTestCase):
 
     def graph(self, design=None):
         return Graph().parse(data=self.service.rdf(design or self.design), format="turtle")
+
+    def test_readable_statement_names_preserve_existing_attributes(self):
+        graph = Graph()
+        predicate = URIRef("https://example.org/custom#reading")
+        graph.bind("instrument", "https://example.org/custom#")
+        attributes = {"rdf_statement_instrument_reading": "existing scientific data"}
+        key = _rdf_statement_key(graph, predicate, attributes)
+        self.assertEqual(key, "rdf_statement_instrument_reading_2")
+        attributes[key] = "first statement"
+        self.assertEqual(
+            _rdf_statement_key(graph, predicate, attributes),
+            "rdf_statement_instrument_reading_3",
+        )
+        unknown = _rdf_statement_key(graph, URIRef("https://unregistered.example/#reading"), {})
+        self.assertTrue(unknown.startswith("rdf_statement_reading_"))
 
     def test_variable_shapes_use_actual_dimensions_without_private_attributes(self):
         design = self.service.normalize(self.design)
@@ -232,6 +248,13 @@ class ProvenanceTests(CatalogTestCase):
                     self.assertEqual(group.attrs["RDF_ID"], str(subject))
                     self.assertIn("RDF_PREDICATE", group.attrs)
                     self.assertIn("RDF_OBJECT", group.attrs)
+                    self.assertEqual(
+                        group.attrs["rdf_statement_m4i_projectReferenceID"], "CSV-DEMO-001"
+                    )
+                    self.assertEqual(group.attrs["rdf_statement_m4i_startOfProject"], "2026-01-01")
+                    self.assertFalse(
+                        any(k.removeprefix("rdf_statement_").isdigit() for k in group.attrs)
+                    )
                 graph = self._toolbox_graph(content)
                 for triple in expected:
                     self.assertIn(triple, graph)

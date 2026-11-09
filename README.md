@@ -37,11 +37,17 @@ of your intended model. Existing personal copies are not changed.
 
 The project uses the profile's `https://schema.org/ResearchProject` class and
 m4i predicates. Toolbox `RDF_ID`, `RDF_PREDICATE`, and `RDF_OBJECT` annotations
-on `rdf_statement_*` attributes preserve the exported graph, including dates
+on readable predicate-based snapshot attributes such as
+`rdf_statement_m4i_projectReferenceID` and `rdf_statement_m4i_startOfProject`
+preserve the exported graph, including dates
 as `xsd:date` and project identifiers as strings. Read the contextual graph
 with `h5rdmtoolbox.serialize(filename, format="ttl", structural=False,
 contextual=True)`. The annotations are an export-time snapshot, so external
 metadata edits must also update them.
+Repeated predicates get suffixes such as `_2`; unregistered namespaces get a
+short namespace hash to distinguish otherwise identical names. These attribute
+names are supplied by the Design Suite, while the toolbox annotation format
+remains unchanged. Older exports with numbered statement names remain readable.
 
 1. Open an unlocked project and add **CSV Source** from **Data nodes**. Editing starts automatically when you have edit permission.
 2. Set the delimiter, decimal separator, and header option, then select a UTF-8 CSV file. The inspector shows column types and previews the first 50 rows.
