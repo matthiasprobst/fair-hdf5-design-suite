@@ -20,6 +20,9 @@ from .profiles import node_template
 from .profiles import profile_iri as _profile_iri
 from .profiles import profile_required as _profile_required
 from .provenance import DECLARATION_NOTE, design_metadata, node_iri
+from .vocabulary import H5
+
+STRUCTURAL_PREDICATES = frozenset((H5.path, H5.kind, H5.dtype, H5.shape))
 
 
 def dtype_name(dtype):
@@ -150,17 +153,15 @@ def hdf5_template(
 
 
 def _rdf_statement_key(graph, predicate, attributes):
-    """Name snapshot attributes after their predicate, without overwriting data."""
+    """Use plain predicate names, preserving any existing attributes."""
     try:
-        prefix, _, local = graph.compute_qname(predicate, generate=False)
-        label = f"{prefix}_{local}" if prefix else local
+        _, _, label = graph.compute_qname(predicate, generate=False)
     except (KeyError, ValueError):
         try:
-            namespace, local = split_uri(predicate)
-            label = f"{local}_{sha256(namespace.encode()).hexdigest()[:8]}"
+            _, label = split_uri(predicate)
         except ValueError:
             label = sha256(str(predicate).encode()).hexdigest()
-    base = "rdf_statement_" + re.sub(r"[^A-Za-z0-9_]+", "_", label)
+    base = re.sub(r"[^A-Za-z0-9_]+", "_", label)
     key = base
     index = 2
     while key in attributes:
@@ -181,6 +182,10 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
 
             graph += rdf_from_hdf5(design, source)
             graph.bind("m4i", "http://w3id.org/nfdi4ing/metadata4ing#")
+            # h5rdmtoolbox derives physical structure from the file itself.
+            # Keep these application-specific projections for validation only.
+            for predicate in STRUCTURAL_PREDICATES:
+                graph.remove((None, predicate, None))
 
         _configure_toolbox_directories()
         import h5rdmtoolbox as h5tbx

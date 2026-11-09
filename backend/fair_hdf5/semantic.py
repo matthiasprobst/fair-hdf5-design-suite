@@ -216,7 +216,7 @@ def annotation_checks(design, handle, projected):
         if node_template(n)["kind"]
         and n["config"]["path"] in handle
         and "RDF_PREDICATE" in handle[n["config"]["path"]].attrs
-        and any(k.startswith("rdf_statement_") for k in handle[n["config"]["path"]].attrs)
+        and handle[n["config"]["path"]].attrs.get("design_node_id") == n["id"]
     ]
     if not nodes:
         return []

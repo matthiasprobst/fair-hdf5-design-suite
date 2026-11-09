@@ -1,6 +1,7 @@
 """DCAT dataset/distribution semantics and declared equipment-to-data lineage."""
 
 import io
+import json
 import tempfile
 from copy import deepcopy
 
@@ -8,7 +9,7 @@ import h5py
 from fair_hdf5.application import create_app
 from fair_hdf5.errors import DesignError
 from fair_hdf5.example_projects import csv_example, example_csv
-from fair_hdf5.hdf5 import _rdf_statement_key
+from fair_hdf5.hdf5 import STRUCTURAL_PREDICATES, _rdf_statement_key
 from fair_hdf5.project_blueprint import editable_blueprint
 from fair_hdf5.provenance import CSV_MEDIA_TYPE, node_iri
 from fair_hdf5.semantic import rdf_from_hdf5
@@ -36,16 +37,18 @@ class ProvenanceTests(CatalogTestCase):
         graph = Graph()
         predicate = URIRef("https://example.org/custom#reading")
         graph.bind("instrument", "https://example.org/custom#")
-        attributes = {"rdf_statement_instrument_reading": "existing scientific data"}
+        attributes = {"reading": "existing scientific data"}
         key = _rdf_statement_key(graph, predicate, attributes)
-        self.assertEqual(key, "rdf_statement_instrument_reading_2")
+        self.assertEqual(key, "reading_2")
         attributes[key] = "first statement"
         self.assertEqual(
             _rdf_statement_key(graph, predicate, attributes),
-            "rdf_statement_instrument_reading_3",
+            "reading_3",
         )
         unknown = _rdf_statement_key(graph, URIRef("https://unregistered.example/#reading"), {})
-        self.assertTrue(unknown.startswith("rdf_statement_reading_"))
+        self.assertEqual(unknown, "reading")
+        self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {}), "title")
+        self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {"title": "Keep"}), "title_2")
 
     def test_variable_shapes_use_actual_dimensions_without_private_attributes(self):
         design = self.service.normalize(self.design)
@@ -175,6 +178,8 @@ class ProvenanceTests(CatalogTestCase):
         graph = Graph().parse(data=self.service.rdf(design), format="turtle")
         with h5py.File(io.BytesIO(content), "r") as handle:
             graph += rdf_from_hdf5(design, handle)
+        for predicate in STRUCTURAL_PREDICATES:
+            graph.remove((None, predicate, None))
         return graph
 
     def test_template_and_populated_file_use_toolbox_rdf_annotations(self):
@@ -189,6 +194,16 @@ class ProvenanceTests(CatalogTestCase):
                     self.assertIn("rdf_resources", handle["/__design__"])
                     self.assertIn("Declared", handle["/__design__"].attrs["metadata_note"])
                     self.assertNotIn("/csv_measurements", handle)
+                    self.assertEqual(handle["/data/pressure"].attrs["title"], "Pressure")
+
+                    def check_annotations(_, obj):
+                        self.assertFalse(any(k.startswith("rdf_statement_") for k in obj.attrs))
+                        predicates = json.loads(obj.attrs.get("RDF_PREDICATE", "{}"))
+                        self.assertFalse(
+                            set(predicates.values()) & set(map(str, STRUCTURAL_PREDICATES))
+                        )
+
+                    handle.visititems(check_annotations)
                 self.assertTrue(
                     isomorphic(
                         self._expected_hdf5_graph(exported, design), self._toolbox_graph(exported)
@@ -249,9 +264,9 @@ class ProvenanceTests(CatalogTestCase):
                     self.assertIn("RDF_PREDICATE", group.attrs)
                     self.assertIn("RDF_OBJECT", group.attrs)
                     self.assertEqual(
-                        group.attrs["rdf_statement_m4i_projectReferenceID"], "CSV-DEMO-001"
+                        group.attrs["projectReferenceID"], "CSV-DEMO-001"
                     )
-                    self.assertEqual(group.attrs["rdf_statement_m4i_startOfProject"], "2026-01-01")
+                    self.assertEqual(group.attrs["startOfProject"], "2026-01-01")
                     self.assertFalse(
                         any(k.removeprefix("rdf_statement_").isdigit() for k in group.attrs)
                     )
