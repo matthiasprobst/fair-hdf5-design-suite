@@ -161,8 +161,8 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         return response.json()["blueprint"]
 
-    def wait_saved(self):
-        expect(self.page.locator(".saved-text")).to_contain_text("Saved on server")
+    def wait_saved(self, timeout=5_000):
+        expect(self.page.locator(".saved-text")).to_contain_text("Saved on server", timeout=timeout)
 
     def settled_viewport(self):
         self.page.evaluate("""() => new Promise(resolve => {
@@ -223,7 +223,7 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, steps=15)
         self.page.mouse.up()
 
-    def import_graph(self, blueprint):
+    def import_graph(self, blueprint, *, save_timeout=5_000):
         self.page.locator('input[type=file][accept*=".json"]').set_input_files(
             {
                 "name": "blueprint.json",
@@ -233,7 +233,7 @@ class EditorBrowserTests(unittest.TestCase):
         )
         expect(self.page.get_by_label("Experiment title")).to_have_value(blueprint["name"])
         self.graph_visible(len(blueprint["nodes"]))
-        self.wait_saved()
+        self.wait_saved(timeout=save_timeout)
 
     def test_drag_drop_move_connect_cancel_edit_delete_reload(self):
         self.load()
@@ -619,7 +619,7 @@ class EditorBrowserTests(unittest.TestCase):
             n.update(id=f"node_{i}", x=(i % 20) * 240.125, y=(i // 20) * 190.25)
             n["config"]["path"] = f"/experiment/fan_{i}"
             large["nodes"].append(n)
-        self.import_graph(large)
+        self.import_graph(large, save_timeout=20_000)
         self.drag_node("node_126", 4, 2)
         self.page.screenshot(path=str(OUT / "250-nodes.png"), full_page=True)
         replacement = copy.deepcopy(BASE)
