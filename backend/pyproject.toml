@@ -7,7 +7,7 @@ name = "fair-hdf5-design-suite"
 version = "0.1.0b1"
 description = "Backend for the FAIR HDF5 Design Suite research prototype"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dynamic = ["dependencies"]
 
 [tool.setuptools.packages.find]

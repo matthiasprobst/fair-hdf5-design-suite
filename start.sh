@@ -12,7 +12,7 @@ packages when needed, builds the UI and starts the full app at:
 
 Settings are read from the project .env and environment. See .env.example.
 
-Requires Python 3.10+, Node.js 20+ and npm. The first start needs internet access.
+Requires Python 3.11+, Node.js 20+ and npm.
 Press Ctrl+C to stop the app. Run from any directory using the script's path.
 HELP
   exit 0
@@ -30,13 +30,15 @@ for executable in python3 node npm; do
     exit 1
   fi
 done
-python3 -c 'import sys; sys.exit("Python 3.10+ is required.") if sys.version_info < (3, 10) else None'
 node -e 'if (Number(process.versions.node.split(".")[0]) < 20) { console.error("Node.js 20+ is required."); process.exit(1); }'
 
+python_version_check='import sys; sys.exit("Python 3.11+ is required.") if sys.version_info < (3, 11) else None'
 if [[ ! -x .venv/bin/python ]]; then
+  python3 -c "$python_version_check"
   printf 'Creating Python virtual environment…\n'
   python3 -m venv .venv
 fi
+.venv/bin/python -c "$python_version_check"
 
 printf 'Checking Python dependencies…\n'
 .venv/bin/python -m pip install -e ./backend

@@ -9,7 +9,7 @@
 
 ## Build, Test, and Development Commands
 
-Use Python 3.10+ and Node.js 20+. Run commands from the repository root with `.venv` activated.
+Use Python 3.11+ and Node.js 20+. Run commands from the repository root with `.venv` activated.
 
 - `python -m pip install -e ./backend -r backend/requirements-dev.txt`: install backend and test dependencies.
 - `npm ci --prefix frontend`: install locked frontend dependencies.

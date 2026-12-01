@@ -226,8 +226,7 @@ def annotation_checks(design, handle, projected):
     import h5rdmtoolbox as h5tbx
 
     try:
-        with h5tbx.use("h5py"):
-            stored = h5tbx.get_ld(handle.filename, structural=False, contextual=True)
+        stored = h5tbx.get_ld(handle.filename, structural=False, contextual=True)
     except (ValueError, TypeError, KeyError) as exc:
         return [
             {

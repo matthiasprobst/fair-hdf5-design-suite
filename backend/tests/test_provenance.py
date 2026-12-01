@@ -172,6 +172,12 @@ class ProvenanceTests(CatalogTestCase):
             )
         graph = Graph().parse(data=raw, format="turtle")
         graph.remove((None, URIRef("https://schema.org/about"), None))
+        # Toolbox 3 also describes the physical datasets under the file URI.
+        # Compare the declared graph separately from these generated entities.
+        file_prefix = "https://example.org/generated-file/"
+        for subject in list(graph.subjects(RDF.type, PROV.Entity)):
+            if str(subject).startswith(file_prefix):
+                graph.remove((subject, RDF.type, PROV.Entity))
         return graph
 
     def _expected_hdf5_graph(self, content, design):
