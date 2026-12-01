@@ -13,7 +13,7 @@ from fair_hdf5.hdf5 import STRUCTURAL_PREDICATES, _rdf_statement_key
 from fair_hdf5.project_blueprint import editable_blueprint
 from fair_hdf5.provenance import CSV_MEDIA_TYPE, node_iri
 from fair_hdf5.semantic import rdf_from_hdf5
-from fair_hdf5.services import DesignService
+from fair_hdf5.services import CatalogService, DesignService
 from fair_hdf5.settings import Settings
 from fair_hdf5.vocabulary import DCAT, H5, META, PROV
 from fastapi.testclient import TestClient
@@ -49,6 +49,32 @@ class ProvenanceTests(CatalogTestCase):
         self.assertEqual(unknown, "reading")
         self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {}), "title")
         self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {"title": "Keep"}), "title_2")
+
+    def test_profile_urn_predicate_and_value_survive_toolbox_round_trip(self):
+        predicate = "urn:qa:reference"
+        value = "urn:qa:instrument:123"
+        snapshot = CatalogService(self.settings, self.service.repository).publish(
+            {
+                "label": "URN test profile",
+                "category": "Metadata",
+                "kind": "group",
+                "color": "blue",
+                "icon": "metadata",
+                "shape": "urn:qa:profile",
+                "defaults": {"path": "/instrument", "reference": value},
+                "fields": [{"key": "reference", "predicate": predicate, "datatype": "IRI"}],
+            }
+        )
+        design = {
+            "nodes": [{"id": "instrument", "type": snapshot["id"], "config": snapshot["defaults"]}],
+            "edges": [],
+        }
+        content = self.service.template(design)
+        self.assertIn(
+            (node_iri("instrument"), URIRef(predicate), URIRef(value)), self._toolbox_graph(content)
+        )
+        report = self.service.validate(design, content)
+        self.assertTrue(report["conforms"], report["issues"])
 
     def test_variable_shapes_use_actual_dimensions_without_private_attributes(self):
         design = self.service.normalize(self.design)

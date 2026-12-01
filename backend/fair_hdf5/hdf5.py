@@ -207,7 +207,8 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 resource.rdf.subject = subject
                 subject_objects[subject] = resource
 
-            typed_objects = {}
+            urn_predicates = {}
+            rdf_objects = {}
             for subject, predicate, value in sorted(
                 graph, key=lambda triple: tuple(term.n3() for term in triple)
             ):
@@ -234,9 +235,17 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                     )
                     else str(value)
                 )
-                resource.rdf.predicate[key] = str(predicate)
+                # The toolbox can read URNs from its maps, but its URL setters
+                # accept only HTTP(S). Store URNs in the serialized mapping.
+                if predicate.startswith("urn:"):
+                    urn_predicates.setdefault(str(subject), {})[key] = str(predicate)
+                else:
+                    resource.rdf.predicate[key] = str(predicate)
                 if isinstance(value, URIRef):
-                    resource.rdf.object[key] = str(value)
+                    if value.startswith("urn:"):
+                        rdf_objects.setdefault(str(subject), {})[key] = {"@id": str(value)}
+                    else:
+                        resource.rdf.object[key] = str(value)
                 elif isinstance(value, Literal) and not (
                     value.datatype
                     and value.datatype.endswith(
@@ -255,19 +264,23 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                     # Preserve even untyped literals: the toolbox otherwise
                     # heuristically interprets text such as a dimension "3"
                     # as a date in the current month.
-                    typed_objects.setdefault(str(subject), {})[key] = {
+                    rdf_objects.setdefault(str(subject), {})[key] = {
                         "$type": "rdflib.term.Literal",
                         "lexical_or_value": str(value),
                         "lang": value.language,
                         "datatype": str(value.datatype) if value.datatype else None,
                     }
 
-            for subject, values in typed_objects.items():
-                resource = subject_objects[subject]
-                current = resource.attrs.get("RDF_OBJECT", {})
-                if isinstance(current, str):
-                    current = json.loads(current)
-                resource.attrs["RDF_OBJECT"] = json.dumps({**current, **values})
+            for attribute, mappings in (
+                ("RDF_PREDICATE", urn_predicates),
+                ("RDF_OBJECT", rdf_objects),
+            ):
+                for subject, values in mappings.items():
+                    resource = subject_objects[subject]
+                    current = resource.attrs.get(attribute, {})
+                    if isinstance(current, str):
+                        current = json.loads(current)
+                    resource.attrs[attribute] = json.dumps({**current, **values})
 
         return filename.read_bytes()
 
