@@ -180,7 +180,7 @@ export function ProjectToolbar({ name, savedAt, storageError, hasRecovery, comma
           <Share2 size={15} /> {state.project.role === 'owner' ? 'Share' : 'Members'}
         </button>
         <button className="validate-btn" disabled={!!busy} onClick={() => runValidation()}>
-          <ShieldCheck size={16} /> Validate
+          <ShieldCheck size={16} /> Validate template
         </button>
         <button className="primary-btn" disabled={!!busy} onClick={exportShacl}>
           <Download size={16} /> Export SHACL

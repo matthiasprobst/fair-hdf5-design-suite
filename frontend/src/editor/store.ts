@@ -14,7 +14,13 @@ import type {
   Config,
   NodeType,
 } from '../types';
-import { makeId, suggestedRelation, uniquePath, validRelationship } from '../editor/rules';
+import {
+  initialNodeConfig,
+  makeId,
+  suggestedRelation,
+  uniquePath,
+  validRelationship,
+} from '../editor/rules';
 import { CSV_SOURCE, csvSource } from './dataNodes';
 import { fromBlueprint, fromEdge, fromNode, toBlueprint, toEdge, toNode } from './adapters';
 import type { Graph, ScientificFlowEdge, ScientificFlowNode } from './adapters';
@@ -265,7 +271,7 @@ export function createEditorStore(canMutate: () => boolean = () => true) {
           !Number.isFinite(y)
         )
           return s;
-        const config = structuredClone(info.defaults);
+        const config = initialNodeConfig(type, info);
         if (info.kind && config.path) config.path = uniquePath(String(config.path), toBlueprint(s));
         const node = fromNode({
           id: makeId(type, new Set(s.nodes.map((n) => n.id))),

@@ -183,6 +183,7 @@ export function EditorView({ toolbar }: { toolbar?: ReactNode } = {}) {
               dataError={csvState.error}
               dataBuilding={csvState.building}
               onValidation={() => commands.runValidation()}
+              onFileValidation={() => commands.uploadRef.current?.click()}
               onReport={() => commands.setDialog('validation')}
             />
           )}

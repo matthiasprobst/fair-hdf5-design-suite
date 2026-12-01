@@ -114,6 +114,20 @@ export function parseValidation(value: unknown): ValidationResult {
     !count(value.issue_count) ||
     typeof value.shacl_engine !== 'string' ||
     typeof value.note !== 'string' ||
+    (value.target !== undefined &&
+      !['generated_template', 'uploaded_file'].includes(String(value.target))) ||
+    (value.filename != null && typeof value.filename !== 'string') ||
+    (value.validated_at !== undefined &&
+      (typeof value.validated_at !== 'string' ||
+        !Number.isFinite(Date.parse(value.validated_at)))) ||
+    ['file_sha256', 'design_sha256'].some(
+      (key) =>
+        value[key] !== undefined &&
+        (typeof value[key] !== 'string' || !/^[a-f0-9]{64}$/.test(value[key])),
+    ) ||
+    (value.not_checked !== undefined &&
+      (!Array.isArray(value.not_checked) ||
+        !value.not_checked.every((v) => typeof v === 'string'))) ||
     !Array.isArray(value.issues) ||
     !value.issues.every(
       (issue) =>

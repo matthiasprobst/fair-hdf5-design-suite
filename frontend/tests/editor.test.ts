@@ -616,3 +616,30 @@ test('demo and upload actions respect configured limits', async () => {
   await a.validation({ size: 1 } as File);
   assert.equal(calls, 1);
 });
+
+test('new built-in instruments require identities while saved and custom values survive', () => {
+  const s = editor();
+  const sensor = {
+    ...catalog.pressure_sensor,
+    revision: 1,
+    defaults: {
+      path: '/sensor',
+      unit: 'Pa',
+      serial_number: 'P-001',
+      calibration_date: '2026-02-01',
+    },
+  };
+  s.getState().setCatalog({ ...catalog, pressure_sensor: sensor });
+  s.getState().addNode('pressure_sensor', 10, 10);
+  const created = s.getState().nodes.at(-1)!;
+  assert.equal(created.data.config.serial_number, '');
+  assert.equal(created.data.config.calibration_date, '');
+  assert.equal(created.data.config.unit, 'Pa');
+  assert.equal(sensor.defaults.serial_number, 'P-001');
+  s.getState().updateNode(created.id, { config: { serial_number: 'Actual instrument' } });
+  s.getState().replace(toBlueprint(s.getState()));
+  assert.equal(s.getState().nodes.at(-1)!.data.config.serial_number, 'Actual instrument');
+  s.getState().setCatalog({ ...catalog, pressure_sensor: { ...sensor, project_local: true } });
+  s.getState().addNode('pressure_sensor', 20, 20);
+  assert.equal(s.getState().nodes.at(-1)!.data.config.serial_number, 'P-001');
+});

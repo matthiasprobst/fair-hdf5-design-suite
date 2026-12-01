@@ -27,6 +27,32 @@ To try the CSV example, open **Example: CSV to HDF5** in the gallery, select **E
 
 The current CSV example also contains a DAQ connected to the CSV data node with **generated**. Previously saved copies keep their contents; you can add a DAQ and connect its round output to the CSV's round input yourself.
 
+It also includes a standalone **m4i Research Project** with explicitly fictional
+project details. No connecting edge is required: both HDF5 exports include the
+group `/experiment/metadata/research_project`, its metadata attributes, and its
+RDF annotations. The bundled profile requires a project name and reference ID;
+participants and project dates are optional. Standing alone does not assert a
+relationship to the measurements. Add an explicit relationship if that is part
+of your intended model. Existing personal copies are not changed.
+
+The project uses the profile's `https://schema.org/ResearchProject` class and
+m4i predicates. Toolbox `RDF_ID`, `RDF_PREDICATE`, and `RDF_OBJECT` annotations
+on plain predicate-based snapshot attributes such as
+`projectReferenceID`, `startOfProject`, and `title`
+preserve the exported graph, including dates
+as `xsd:date` and project identifiers as strings. Read the contextual graph
+with `h5rdmtoolbox.serialize(filename, format="ttl", structural=False,
+contextual=True)`. The annotations are an export-time snapshot, so external
+metadata edits must also update them.
+Repeated predicates and names already in use get suffixes such as `_2`,
+preserving existing attributes. These attribute
+names are supplied by the Design Suite, while the toolbox annotation format
+remains unchanged. Older exports with numbered statement names remain readable.
+Physical path, object kind, datatype, and shape are read from HDF5 itself by the
+toolbox's structural export; they are not duplicated as contextual attributes.
+The application's validation projection still derives these properties directly
+from the file. Contextual RDF alone therefore excludes those structural facts.
+
 1. Open an unlocked project and add **CSV Source** from **Data nodes**. Editing starts automatically when you have edit permission.
 2. Set the delimiter, decimal separator, and header option, then select a UTF-8 CSV file. The inspector shows column types and previews the first 50 rows.
 3. Select columns and choose **Create datasets from selected columns**. Alternatively, connect the source's square output to an existing Dataset node's square input, then select its column in the inspector. Round ports continue to describe experimental relationships.
@@ -56,6 +82,34 @@ Choose **Metadata .ttl** in Generated Artifacts to download these declared RDF s
 This is a research prototype with project access controls for a single team installation. Local accounts, private projects and selected-member sharing are supported. Its library includes illustrative templates and supports importing MPS Turtle profiles with pinned dependencies. It has no live MPS catalog discovery or automatic synchronization.
 
 Validation checks the HDF5 structure, datatypes, shapes, and configured metadata, and checks an RDF representation against generated SHACL constraints. Passing validation does not establish that measurements are scientifically correct or that a dataset is fully FAIR.
+
+Dataset dimensions are read from the actual HDF5 dataset. A leading `0` in the
+design means a variable dimension; validation does not require a private
+`designed_shape` attribute. Generated RDF describes actual dimensions, while
+the HDF5 validator applies the dimension constraints.
+
+Generated contextual RDF is a snapshot of the metadata at export time. If you
+subsequently edit HDF5 metadata externally, regenerate its RDF annotations as
+well. Validation reports **RDF consistency** issues when this application's
+exported metadata snapshots disagree with the current HDF5 attributes. Files
+without those snapshots remain supported; arbitrary third-party RDF conventions
+are not checked for consistency. Each export explicitly initializes its
+toolbox convention, including repeated exports in separate API requests.
+
+**Validate template** checks a newly generated template for the current design.
+To check acquired or populated data, choose **Validate existing .h5** and select
+that file. Reports identify the target and uploaded filename, record a UTC
+timestamp and SHA-256 fingerprints of the checked file and normalized design,
+and list scientific checks that were not performed. Design fingerprints omit
+canvas coordinates; they include pinned template snapshots. Download the report
+as JSON to keep this evidence alongside the file. A template report applies to
+the template generated during that validation request, not a later download.
+
+New blocks added from the original built-in equipment and experiment-metadata
+templates start with blank instrument identity, calibration date, acquisition
+settings, operator, and experiment date fields. Enter the actual values before
+validation. Saved blueprints, example projects, and project-specific templates
+keep their configured values; published catalog revisions are not rewritten.
 
 The files in `examples/` are examples. In particular, `simulate_processing.py` and `synthetic_measured_data.h5` use synthetic data and are not experimental measurements.
 

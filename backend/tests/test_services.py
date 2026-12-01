@@ -5,6 +5,9 @@ import json
 import sys
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import Context
+from datetime import datetime
+from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
@@ -21,6 +24,30 @@ from support import CatalogTestCase
 
 
 class ServiceTests(CatalogTestCase):
+    def test_validation_report_identifies_file_contract_and_scope(self):
+        design = demo()
+        content = self.service.template(design)
+        report = self.service.validate(design, content)
+        self.assertEqual(report["target"], "uploaded_file")
+        self.assertEqual(report["file_sha256"], sha256(content).hexdigest())
+        self.assertIsNotNone(datetime.fromisoformat(report["validated_at"]).tzinfo)
+        self.assertIn("Measurement values and physical correctness", report["not_checked"])
+        moved = json.loads(json.dumps(design))
+        moved["nodes"][0]["x"] += 10
+        self.assertEqual(
+            report["design_sha256"], self.service.validate(moved, content)["design_sha256"]
+        )
+        moved["name"] = "Changed experiment"
+        self.assertNotEqual(
+            report["design_sha256"], self.service.validate(moved, content)["design_sha256"]
+        )
+        self.assertEqual(self.service.validate_template(design)["target"], "generated_template")
+
+    def test_exports_work_in_independent_request_contexts(self):
+        for _ in range(3):
+            content = Context().run(self.service.template, demo())
+            self.assertTrue(self.service.validate(demo(), content)["conforms"])
+
     def setUp(self):
         super().setUp()
         self.settings = Settings(_env_file=None)

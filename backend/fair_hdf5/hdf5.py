@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import tempfile
 from contextlib import contextmanager
 from hashlib import sha256
@@ -12,12 +13,16 @@ from uuid import uuid4
 import h5py
 import numpy as np
 from rdflib import Literal, URIRef
+from rdflib.namespace import split_uri
 
 from .errors import DesignError
 from .profiles import node_template
 from .profiles import profile_iri as _profile_iri
 from .profiles import profile_required as _profile_required
 from .provenance import DECLARATION_NOTE, design_metadata, node_iri
+from .vocabulary import H5
+
+STRUCTURAL_PREDICATES = frozenset((H5.path, H5.kind, H5.dtype, H5.shape))
 
 
 def dtype_name(dtype):
@@ -147,6 +152,24 @@ def hdf5_template(
     return _annotate_rdf(content, design)
 
 
+def _rdf_statement_key(graph, predicate, attributes):
+    """Use plain predicate names, preserving any existing attributes."""
+    try:
+        _, _, label = graph.compute_qname(predicate, generate=False)
+    except (KeyError, ValueError):
+        try:
+            _, label = split_uri(predicate)
+        except ValueError:
+            label = sha256(str(predicate).encode()).hexdigest()
+    base = re.sub(r"[^A-Za-z0-9_]+", "_", label)
+    key = base
+    index = 2
+    while key in attributes:
+        key = f"{base}_{index}"
+        index += 1
+    return key
+
+
 def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
     """Write the design and HDF5 metadata RDF using h5rdmtoolbox annotations."""
     # The toolbox serializer needs a filename, while the API contract remains bytes-in/bytes-out.
@@ -158,6 +181,11 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
             from .semantic import rdf_from_hdf5
 
             graph += rdf_from_hdf5(design, source)
+            graph.bind("m4i", "http://w3id.org/nfdi4ing/metadata4ing#")
+            # h5rdmtoolbox derives physical structure from the file itself.
+            # Keep these application-specific projections for validation only.
+            for predicate in STRUCTURAL_PREDICATES:
+                graph.remove((None, predicate, None))
 
         _configure_toolbox_directories()
         import h5rdmtoolbox as h5tbx
@@ -167,7 +195,10 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
             for node in design["nodes"]
             if node_template(node)["kind"]
         }
-        with h5tbx.File(filename, "r+") as h5:
+        # FastAPI workers receive independent contextvars contexts. Import-time
+        # toolbox activation only initializes the context of the first request.
+        # Select our convention explicitly for every export and restore the caller's.
+        with h5tbx.use("h5py"), h5tbx.File(filename, "r+") as h5:
             subject_objects = {}
             for subject in sorted({str(subject) for subject in graph.subjects()}, key=str):
                 path = by_subject.get(subject)
@@ -179,12 +210,13 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 resource.rdf.subject = subject
                 subject_objects[subject] = resource
 
-            typed_objects = {}
-            for index, (subject, predicate, value) in enumerate(
-                sorted(graph, key=lambda triple: tuple(map(str, triple)))
+            urn_predicates = {}
+            rdf_objects = {}
+            for subject, predicate, value in sorted(
+                graph, key=lambda triple: tuple(term.n3() for term in triple)
             ):
                 resource = subject_objects[str(subject)]
-                key = f"rdf_statement_{index:06d}"
+                key = _rdf_statement_key(graph, predicate, resource.attrs)
                 resource.attrs[key] = (
                     value.toPython()
                     if isinstance(value, Literal)
@@ -203,45 +235,52 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                     )
                     else str(value)
                 )
-                resource.rdf.predicate[key] = str(predicate)
+                # The toolbox can read URNs from its maps, but its URL setters
+                # accept only HTTP(S). Store URNs in the serialized mapping.
+                if predicate.startswith("urn:"):
+                    urn_predicates.setdefault(str(subject), {})[key] = str(predicate)
+                else:
+                    resource.rdf.predicate[key] = str(predicate)
                 if isinstance(value, URIRef):
-                    resource.rdf.object[key] = str(value)
-                elif (
-                    isinstance(value, Literal)
-                    and (
-                        value.datatype
-                        or value.language
-                        or str(value).startswith(("http://", "https://"))
-                    )
-                    and not (
-                        value.datatype
-                        and value.datatype.endswith(
-                            (
-                                "#integer",
-                                "#int",
-                                "#long",
-                                "#short",
-                                "#byte",
-                                "#boolean",
-                                "#float",
-                                "#double",
-                            )
+                    if value.startswith("urn:"):
+                        rdf_objects.setdefault(str(subject), {})[key] = {"@id": str(value)}
+                    else:
+                        resource.rdf.object[key] = str(value)
+                elif isinstance(value, Literal) and not (
+                    value.datatype
+                    and value.datatype.endswith(
+                        (
+                            "#integer",
+                            "#int",
+                            "#long",
+                            "#short",
+                            "#byte",
+                            "#boolean",
+                            "#float",
+                            "#double",
                         )
                     )
                 ):
-                    typed_objects.setdefault(str(subject), {})[key] = {
+                    # Preserve even untyped literals: the toolbox otherwise
+                    # heuristically interprets text such as a dimension "3"
+                    # as a date in the current month.
+                    rdf_objects.setdefault(str(subject), {})[key] = {
                         "$type": "rdflib.term.Literal",
                         "lexical_or_value": str(value),
                         "lang": value.language,
                         "datatype": str(value.datatype) if value.datatype else None,
                     }
 
-            for subject, values in typed_objects.items():
-                resource = subject_objects[subject]
-                current = resource.attrs.get("RDF_OBJECT", {})
-                if isinstance(current, str):
-                    current = json.loads(current)
-                resource.attrs["RDF_OBJECT"] = json.dumps({**current, **values})
+            for attribute, mappings in (
+                ("RDF_PREDICATE", urn_predicates),
+                ("RDF_OBJECT", rdf_objects),
+            ):
+                for subject, values in mappings.items():
+                    resource = subject_objects[subject]
+                    current = resource.attrs.get(attribute, {})
+                    if isinstance(current, str):
+                        current = json.loads(current)
+                    resource.attrs[attribute] = json.dumps({**current, **values})
 
         return filename.read_bytes()
 

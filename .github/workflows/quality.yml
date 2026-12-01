@@ -54,10 +54,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      FAIR_HDF5_DATA_DIR: ${{ runner.temp }}/fair-browser-catalog
       FAIR_HDF5_PORT: 8000
       FAIR_UI_URL: http://127.0.0.1:8000
-      FAIR_SCREENSHOT_DIR: ${{ runner.temp }}/fair-browser-screenshots
       FAIR_TEST_PASSWORD: browser test passphrase only
     steps:
       - uses: actions/checkout@v7
@@ -77,6 +75,9 @@ jobs:
       - run: npm run build --prefix frontend
       - name: Run browser regressions against the production build
         shell: bash
+        env:
+          FAIR_HDF5_DATA_DIR: ${{ runner.temp }}/fair-browser-catalog
+          FAIR_SCREENSHOT_DIR: ${{ runner.temp }}/fair-browser-screenshots
         run: |
           python tests/prepare_browser.py
           python -m fair_hdf5 > "$RUNNER_TEMP/fair-api.log" 2>&1 &

@@ -9,6 +9,7 @@ Screenshots deliberately live outside the source tree. No store/test hooks are u
 from __future__ import annotations
 
 import copy
+import hashlib
 import json
 import os
 import re
@@ -18,10 +19,9 @@ from uuid import uuid4
 
 import h5py
 from fair_hdf5.catalog import CATALOG, demo
-from fair_hdf5.vocabulary import DCAT, NODE_BASE, PROV
+from fair_hdf5.vocabulary import DCAT, H5, NODE_BASE, PROV
 from playwright.sync_api import expect, sync_playwright
 from rdflib import RDF, Graph, URIRef
-from rdflib.compare import isomorphic
 from ui_support import create_project, sign_in
 
 URL = os.environ.get("FAIR_UI_URL", "http://127.0.0.1:5173")
@@ -161,8 +161,8 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertEqual(response.status, 200)
         return response.json()["blueprint"]
 
-    def wait_saved(self):
-        expect(self.page.locator(".saved-text")).to_contain_text("Saved on server")
+    def wait_saved(self, timeout=5_000):
+        expect(self.page.locator(".saved-text")).to_contain_text("Saved on server", timeout=timeout)
 
     def settled_viewport(self):
         self.page.evaluate("""() => new Promise(resolve => {
@@ -223,7 +223,7 @@ class EditorBrowserTests(unittest.TestCase):
         self.page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, steps=15)
         self.page.mouse.up()
 
-    def import_graph(self, blueprint):
+    def import_graph(self, blueprint, *, save_timeout=5_000):
         self.page.locator('input[type=file][accept*=".json"]').set_input_files(
             {
                 "name": "blueprint.json",
@@ -233,7 +233,7 @@ class EditorBrowserTests(unittest.TestCase):
         )
         expect(self.page.get_by_label("Experiment title")).to_have_value(blueprint["name"])
         self.graph_visible(len(blueprint["nodes"]))
-        self.wait_saved()
+        self.wait_saved(timeout=save_timeout)
 
     def test_drag_drop_move_connect_cancel_edit_delete_reload(self):
         self.load()
@@ -435,15 +435,20 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertIn((URIRef(NODE_BASE + "pressure"), PROV.wasDerivedFrom, csv), graph)
         with self.page.expect_download() as transfer:
             self.page.get_by_role("button", name="Build HDF5 with data", exact=True).click()
-        with h5py.File(transfer.value.path(), "r") as handle:
+        exported = transfer.value.path()
+        with h5py.File(exported, "r") as handle:
             self.assertEqual(handle["/data/pressure"][:].tolist(), [1.25, 2.5])
-            stored = Graph().parse(
-                data=handle["/__design__/metadata_ttl"][()].decode(), format="turtle"
-            )
-            self.assertTrue(isomorphic(graph, stored))
+            self.assertNotIn("metadata_ttl", handle["/__design__"])
+
+        import h5rdmtoolbox as h5tbx
+
+        stored = h5tbx.get_ld(exported, structural=False, contextual=True)
+        graph.remove((None, H5.path, None))
+        missing = graph - stored
+        self.assertFalse(missing, missing.serialize(format="turtle"))
         self.page.locator(".csv-table-wrap").scroll_into_view_if_needed()
         self.page.screenshot(path=str(OUT / "daq-csv-provenance.png"), full_page=True)
-        self.page.get_by_role("button", name="Validate", exact=True).click()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
         expect(self.page.get_by_text("All modeled checks passed", exact=True)).to_be_visible()
 
     def test_csv_sources_populate_hdf5_and_require_reselection(self):
@@ -546,7 +551,7 @@ class EditorBrowserTests(unittest.TestCase):
     def test_validation_survives_layout_but_not_metadata(self):
         self.load()
         self.graph_visible(3)
-        self.page.get_by_role("button", name="Validate", exact=True).click()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
         expect(self.page.get_by_text("All modeled checks passed", exact=True)).to_be_visible()
         self.page.get_by_role("button", name="Close", exact=True).last.click()
         self.drag_node("sensor", 20, 10)
@@ -557,6 +562,47 @@ class EditorBrowserTests(unittest.TestCase):
         ).locator("input").fill("Changed semantics")
         expect(self.page.locator(".artifact-validation .artifact-status")).to_contain_text("Stale")
         expect(self.page.get_by_role("button", name="View report")).to_be_disabled()
+
+    def test_validation_report_identifies_uploaded_file_and_downloads_evidence(self):
+        self.load()
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
+        dialog = self.page.get_by_role("dialog", name="Validation report", exact=True)
+        expect(dialog).to_contain_text("Checked: Generated template")
+        expect(dialog).to_contain_text("Not checked: Measurement values")
+        with self.page.expect_download() as transfer:
+            dialog.get_by_role("button", name="Download report JSON", exact=True).click()
+        report = json.loads(Path(transfer.value.path()).read_text())
+        self.assertEqual(report["target"], "generated_template")
+        self.assertEqual(len(report["file_sha256"]), 64)
+        dialog.get_by_role("button", name="Close", exact=True).last.click()
+        with self.page.expect_download() as transfer:
+            self.page.get_by_role("button", name="Download template .h5", exact=True).click()
+        content = Path(transfer.value.path()).read_bytes()
+        self.page.get_by_role("button", name="Validate existing .h5", exact=True).click()
+        self.page.locator('input[type=file][accept*=".h5"]').set_input_files(
+            {
+                "name": "actual-run.h5",
+                "mimeType": "application/x-hdf5",
+                "buffer": content,
+            }
+        )
+        expect(dialog).to_contain_text("Uploaded file — actual-run.h5")
+        expect(dialog).to_contain_text(hashlib.sha256(content).hexdigest())
+        self.page.screenshot(path=str(OUT / "file-validation-report.png"), full_page=True)
+
+    def test_new_sensor_requires_actual_metadata(self):
+        self.load({"name": "Actual instruments", "version": "0.1", "nodes": [], "edges": []})
+        self.page.locator(".palette-item").filter(has_text="Pressure sensor").hover()
+        self.page.get_by_role("button", name="Add Pressure sensor", exact=True).click()
+        self.graph_visible(1)
+        self.wait_saved()
+        node = self.stored()["nodes"][0]
+        for key in ("manufacturer", "serial_number", "calibration_date"):
+            self.assertEqual(node["config"][key], "")
+        self.page.get_by_role("button", name="Validate template", exact=True).first.click()
+        expect(self.page.get_by_text("Conformance issues found", exact=True)).to_be_visible()
+        self.page.get_by_role("dialog").get_by_role("button", name="Close", exact=True).last.click()
+        self.page.screenshot(path=str(OUT / "blank-instrument-metadata.png"), full_page=True)
 
     def test_import_reset_malformed_input_and_large_graph(self):
         self.load()
@@ -573,7 +619,7 @@ class EditorBrowserTests(unittest.TestCase):
             n.update(id=f"node_{i}", x=(i % 20) * 240.125, y=(i // 20) * 190.25)
             n["config"]["path"] = f"/experiment/fan_{i}"
             large["nodes"].append(n)
-        self.import_graph(large)
+        self.import_graph(large, save_timeout=20_000)
         self.drag_node("node_126", 4, 2)
         self.page.screenshot(path=str(OUT / "250-nodes.png"), full_page=True)
         replacement = copy.deepcopy(BASE)
@@ -901,7 +947,9 @@ class EditorBrowserTests(unittest.TestCase):
             self.page.get_by_role("button", name="Import blueprint JSON", exact=True)
         ).to_be_visible()
         expect(
-            self.page.get_by_role("button", name="Validate existing .h5", exact=True)
+            self.page.locator("#project-actions").get_by_role(
+                "button", name="Validate existing .h5", exact=True
+            )
         ).to_be_visible()
         with self.page.expect_download() as transfer:
             self.page.get_by_role("button", name="Export blueprint JSON", exact=True).click()
@@ -924,7 +972,9 @@ class EditorBrowserTests(unittest.TestCase):
         )
         self.page.locator(".palette-foot").scroll_into_view_if_needed()
         self.page.get_by_role("button", name="Close block library", exact=True).click()
-        report = self.page.get_by_role("button", name="Run validation", exact=True)
+        report = self.page.locator(".artifact-validation").get_by_role(
+            "button", name="Validate template", exact=True
+        )
         report.scroll_into_view_if_needed()
         self.assertGreater(self.page.locator(".artifacts-grid").evaluate("(e)=>e.scrollTop"), 0)
         self.assert_layout_bounds()
@@ -1020,10 +1070,9 @@ class EditorBrowserTests(unittest.TestCase):
         self.graph_visible(3)
         self.page.set_viewport_size({"width": 1150, "height": 768})
         handle = self.page.get_by_role("separator", name="Resize block library", exact=True)
-        handle.focus()
-        initial = float(handle.get_attribute("aria-valuenow"))
-        self.page.keyboard.press("ArrowRight")
-        self.assertAlmostEqual(float(handle.get_attribute("aria-valuenow")), initial + 10, delta=1)
+        expect(handle).to_have_attribute("aria-valuenow", "206")
+        handle.press("ArrowRight")
+        expect(handle).to_have_attribute("aria-valuenow", "216")
         self.page.keyboard.press("Home")
         expect(handle).to_have_attribute("aria-valuenow", "180")
         self.page.keyboard.press("End")

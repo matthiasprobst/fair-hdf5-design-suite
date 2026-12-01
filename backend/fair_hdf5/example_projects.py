@@ -18,6 +18,21 @@ def csv_example():
     name = "Example: CSV to HDF5"
     nodes = [
         {
+            "id": "example_research_project",
+            "type": "research_project",
+            "label": "m4i Research Project (synthetic example)",
+            "x": 40,
+            "y": 500,
+            "config": {
+                **deepcopy(CATALOG["research_project"]["defaults"]),
+                "project_name": "Synthetic CSV measurement study",
+                "project_reference_id": "CSV-DEMO-001",
+                "description": "Fictional research project for the CSV-to-HDF5 example; not a real acquisition record.",
+                "start_date": "2026-01-01",
+                "end_date": "2026-12-31",
+            },
+        },
+        {
             "id": "csv_measurements",
             "type": "csv_source",
             "label": "Example CSV measurements",
@@ -31,7 +46,7 @@ def csv_example():
                 "columns": ["time", "pressure", "sample"],
                 "example_file": EXAMPLE_CSV_FILENAME,
             },
-        }
+        },
     ]
     nodes.insert(
         0,
@@ -101,7 +116,7 @@ def bundled_examples():
         {
             "id": "csv-measurements",
             "blueprint": csv_example(),
-            "description": "Explore DAQ → CSV data node → HDF5 datasets, including DCAT/PROV lineage. Open the CSV Source, choose Load example CSV, then Build HDF5 with data. The data are synthetic. Copy this example to your projects to edit it.",
+            "description": "Explore DAQ → CSV data node → HDF5 datasets, including DCAT/PROV lineage and a standalone m4i Research Project exported as HDF5 metadata. Open the CSV Source, choose Load example CSV, then Build HDF5 with data. Data and project details are synthetic. Copy this example to your projects to edit it.",
         },
     ]
 

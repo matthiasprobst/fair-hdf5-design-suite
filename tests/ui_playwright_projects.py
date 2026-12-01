@@ -160,7 +160,10 @@ class ProjectBrowserTests(unittest.TestCase):
         )
         self.page.get_by_role("link", name="Example: CSV to HDF5", exact=True).click()
         expect(self.page).to_have_url(URL + "/examples/csv-measurements")
-        expect(self.page.locator(".react-flow__node")).to_have_count(5)
+        expect(self.page.locator(".react-flow__node")).to_have_count(6)
+        expect(
+            self.page.get_by_text("m4i Research Project (synthetic example)", exact=True)
+        ).to_be_visible()
         expect(self.page.get_by_text("Read-only example", exact=True)).to_be_visible()
         expect(self.page.get_by_role("button", name="Finish editing", exact=True)).to_have_count(0)
         expect(self.page.get_by_role("button", name="Edit project", exact=True)).to_have_count(0)
@@ -186,7 +189,7 @@ class ProjectBrowserTests(unittest.TestCase):
         self.page.locator(".csv-table-wrap").scroll_into_view_if_needed()
         self.page.screenshot(path=str(OUT / "example-readonly-preview.png"), full_page=True)
         self.page.reload()
-        expect(self.page.locator(".react-flow__node")).to_have_count(5)
+        expect(self.page.locator(".react-flow__node")).to_have_count(6)
         expect(
             self.page.get_by_role("button", name="Build HDF5 with data", exact=True)
         ).to_be_disabled()

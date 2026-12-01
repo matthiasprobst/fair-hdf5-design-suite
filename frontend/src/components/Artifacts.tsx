@@ -33,6 +33,7 @@ type Props = {
   dataError: string;
   dataBuilding: boolean;
   onValidation: () => void;
+  onFileValidation: () => void;
   onReport: () => void;
   onRefresh: () => void;
 };
@@ -53,6 +54,7 @@ export default function Artifacts({
   dataError,
   dataBuilding,
   onValidation,
+  onFileValidation,
   onReport,
   onRefresh,
 }: Props) {
@@ -203,7 +205,11 @@ export default function Artifacts({
             </span>
             <div>
               <strong>Validation Report</strong>
-              <p>Structural HDF5 checks and RDF/SHACL metadata constraints.</p>
+              <p>
+                {validation?.target === 'uploaded_file'
+                  ? `Uploaded file: ${validation.filename || 'HDF5 file'}`
+                  : 'Generated template: structure and metadata checks. CSV values are not checked.'}
+              </p>
             </div>
             <span
               className={`artifact-status ${validation && !validation.conforms ? 'artifact-warning' : ''}`}
@@ -234,7 +240,10 @@ export default function Artifacts({
           </div>
           <div className="artifact-actions">
             <button disabled={pending} onClick={onValidation}>
-              <Play size={14} /> Run validation
+              <Play size={14} /> Validate template
+            </button>
+            <button disabled={pending} onClick={onFileValidation}>
+              Validate existing .h5
             </button>
             <button disabled={!validation} onClick={onReport}>
               {validation ? <FileCheck2 size={14} /> : <FileCode2 size={14} />} View report
