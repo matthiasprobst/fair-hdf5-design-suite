@@ -263,9 +263,7 @@ class ProvenanceTests(CatalogTestCase):
                     self.assertEqual(group.attrs["RDF_ID"], str(subject))
                     self.assertIn("RDF_PREDICATE", group.attrs)
                     self.assertIn("RDF_OBJECT", group.attrs)
-                    self.assertEqual(
-                        group.attrs["projectReferenceID"], "CSV-DEMO-001"
-                    )
+                    self.assertEqual(group.attrs["projectReferenceID"], "CSV-DEMO-001")
                     self.assertEqual(group.attrs["startOfProject"], "2026-01-01")
                     self.assertFalse(
                         any(k.removeprefix("rdf_statement_").isdigit() for k in group.attrs)

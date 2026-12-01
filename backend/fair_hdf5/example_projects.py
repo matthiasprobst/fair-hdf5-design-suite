@@ -46,7 +46,7 @@ def csv_example():
                 "columns": ["time", "pressure", "sample"],
                 "example_file": EXAMPLE_CSV_FILENAME,
             },
-        }
+        },
     ]
     nodes.insert(
         0,
