@@ -19,10 +19,9 @@ from uuid import uuid4
 
 import h5py
 from fair_hdf5.catalog import CATALOG, demo
-from fair_hdf5.vocabulary import DCAT, NODE_BASE, PROV
+from fair_hdf5.vocabulary import DCAT, H5, NODE_BASE, PROV
 from playwright.sync_api import expect, sync_playwright
 from rdflib import RDF, Graph, URIRef
-from rdflib.compare import isomorphic
 from ui_support import create_project, sign_in
 
 URL = os.environ.get("FAIR_UI_URL", "http://127.0.0.1:5173")
@@ -436,12 +435,17 @@ class EditorBrowserTests(unittest.TestCase):
         self.assertIn((URIRef(NODE_BASE + "pressure"), PROV.wasDerivedFrom, csv), graph)
         with self.page.expect_download() as transfer:
             self.page.get_by_role("button", name="Build HDF5 with data", exact=True).click()
-        with h5py.File(transfer.value.path(), "r") as handle:
+        exported = transfer.value.path()
+        with h5py.File(exported, "r") as handle:
             self.assertEqual(handle["/data/pressure"][:].tolist(), [1.25, 2.5])
-            stored = Graph().parse(
-                data=handle["/__design__/metadata_ttl"][()].decode(), format="turtle"
-            )
-            self.assertTrue(isomorphic(graph, stored))
+            self.assertNotIn("metadata_ttl", handle["/__design__"])
+
+        import h5rdmtoolbox as h5tbx
+
+        stored = h5tbx.get_ld(exported, structural=False, contextual=True)
+        graph.remove((None, H5.path, None))
+        missing = graph - stored
+        self.assertFalse(missing, missing.serialize(format="turtle"))
         self.page.locator(".csv-table-wrap").scroll_into_view_if_needed()
         self.page.screenshot(path=str(OUT / "daq-csv-provenance.png"), full_page=True)
         self.page.get_by_role("button", name="Validate template", exact=True).first.click()
