@@ -213,7 +213,11 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 graph, key=lambda triple: tuple(term.n3() for term in triple)
             ):
                 resource = subject_objects[str(subject)]
-                if predicate == RDF.type and value.startswith(("http://", "https://")):
+                if (
+                    predicate == RDF.type
+                    and isinstance(value, URIRef)
+                    and value.startswith(("http://", "https://"))
+                ):
                     resource.rdf.type = str(value)
                     continue
                 key = _rdf_statement_key(graph, predicate, resource.attrs)
