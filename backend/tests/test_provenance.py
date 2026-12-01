@@ -50,7 +50,7 @@ class ProvenanceTests(CatalogTestCase):
         self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {}), "title")
         self.assertEqual(_rdf_statement_key(graph, DCTERMS.title, {"title": "Keep"}), "title_2")
 
-    def test_profile_urn_predicate_and_value_survive_toolbox_round_trip(self):
+    def test_profile_urns_survive_toolbox_round_trip(self):
         predicate = "urn:qa:reference"
         value = "urn:qa:instrument:123"
         snapshot = CatalogService(self.settings, self.service.repository).publish(
@@ -62,7 +62,13 @@ class ProvenanceTests(CatalogTestCase):
                 "icon": "metadata",
                 "shape": "urn:qa:profile",
                 "defaults": {"path": "/instrument", "reference": value},
-                "fields": [{"key": "reference", "predicate": predicate, "datatype": "IRI"}],
+                "mapping": {predicate: "reference"},
+                "profile_ttl": f"""
+                    @prefix sh: <http://www.w3.org/ns/shacl#> .
+                    <urn:qa:profile> a sh:NodeShape ;
+                        sh:targetClass <urn:qa:Instrument> ;
+                        sh:property [ sh:path <{predicate}> ; sh:nodeKind sh:IRI ] .
+                """,
             }
         )
         design = {
@@ -70,9 +76,9 @@ class ProvenanceTests(CatalogTestCase):
             "edges": [],
         }
         content = self.service.template(design)
-        self.assertIn(
-            (node_iri("instrument"), URIRef(predicate), URIRef(value)), self._toolbox_graph(content)
-        )
+        graph = self._toolbox_graph(content)
+        self.assertIn((node_iri("instrument"), URIRef(predicate), URIRef(value)), graph)
+        self.assertIn((node_iri("instrument"), RDF.type, URIRef("urn:qa:Instrument")), graph)
         report = self.service.validate(design, content)
         self.assertTrue(report["conforms"], report["issues"])
 
@@ -198,6 +204,12 @@ class ProvenanceTests(CatalogTestCase):
             )
         graph = Graph().parse(data=raw, format="turtle")
         graph.remove((None, URIRef("https://schema.org/about"), None))
+        # Toolbox 3 also describes the physical datasets under the file URI.
+        # Compare the declared graph separately from these generated entities.
+        file_prefix = "https://example.org/generated-file/"
+        for subject in list(graph.subjects(RDF.type, PROV.Entity)):
+            if str(subject).startswith(file_prefix):
+                graph.remove((subject, RDF.type, PROV.Entity))
         return graph
 
     def _expected_hdf5_graph(self, content, design):

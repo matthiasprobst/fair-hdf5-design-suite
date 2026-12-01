@@ -227,7 +227,7 @@ are never rewritten during the upgrade; database migrations run at startup.
 
 The following tools are needed only when running the application directly:
 
-- Python 3.10 or newer
+- Python 3.11 or newer (the backend pins `h5rdmtoolbox==3.0.0b1` from PyPI)
 - Node.js 20 or newer and npm
 
 ### Start the complete app with one command
@@ -289,7 +289,7 @@ Open <http://127.0.0.1:8000>. FastAPI serves the built React app from `frontend/
 
 ## Development quality checks
 
-Use Python 3.10+ and Node.js 20.19+ (Node 22 is used in the container). Install
+Use Python 3.11+ and Node.js 20.19+ (Node 22 is used in the container). Install
 backend development dependencies and the locked frontend packages, then run:
 
 ```bash
@@ -308,7 +308,7 @@ point, and browser tests; frontend formatting covers source, tests, and tool
 configuration. Generated assets and example datasets are excluded.
 
 GitHub Actions runs these checks on pushes and pull requests, with Python
-3.10/3.12 and Node 20/22. A separate Chromium job tests the built application,
+3.11/3.12 and Node 20/22. A separate Chromium job tests the built application,
 including library publication, template upgrades, linked profiles, editing,
 persistence, and panel layout. It uploads screenshots and the test-server log.
 Backend tests create temporary catalogs and never modify the local library.

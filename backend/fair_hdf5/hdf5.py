@@ -12,7 +12,7 @@ from uuid import uuid4
 
 import h5py
 import numpy as np
-from rdflib import Literal, URIRef
+from rdflib import RDF, Literal, URIRef
 from rdflib.namespace import split_uri
 
 from .errors import DesignError
@@ -195,10 +195,7 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
             for node in design["nodes"]
             if node_template(node)["kind"]
         }
-        # FastAPI workers receive independent contextvars contexts. Import-time
-        # toolbox activation only initializes the context of the first request.
-        # Select our convention explicitly for every export and restore the caller's.
-        with h5tbx.use("h5py"), h5tbx.File(filename, "r+") as h5:
+        with h5tbx.File(filename, "r+") as h5:
             subject_objects = {}
             for subject in sorted({str(subject) for subject in graph.subjects()}, key=str):
                 path = by_subject.get(subject)
@@ -216,6 +213,13 @@ def _annotate_rdf(content: bytes, design: dict[str, Any]) -> bytes:
                 graph, key=lambda triple: tuple(term.n3() for term in triple)
             ):
                 resource = subject_objects[str(subject)]
+                if (
+                    predicate == RDF.type
+                    and isinstance(value, URIRef)
+                    and value.startswith(("http://", "https://"))
+                ):
+                    resource.rdf.type = str(value)
+                    continue
                 key = _rdf_statement_key(graph, predicate, resource.attrs)
                 resource.attrs[key] = (
                     value.toPython()
